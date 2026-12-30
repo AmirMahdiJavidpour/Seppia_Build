@@ -1,0 +1,50 @@
+# Unofficial Seppia v0.8.7 test build. Keep this repository and its artifacts private.
+# Review the licenses before running; the full Seppia license is included below.
+# This is a standalone workflow. No local files, launcher, secrets or repo checkout required.
+name: Seppia 0.8.7 - Windows RTX 3090
+on:
+  workflow_dispatch:
+    inputs:
+      patches:
+        description: Both saved patches, or only staged routing for comparison
+        required: true
+        type: choice
+        default: both
+        options: [both, routing-only]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seppia-3090-private
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 345
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      MODE: ${{ inputs.patches }}
+      CUDA_URL: 'https://developer.download.nvidia.com/compute/cuda/12.8.1/network_installers/cuda_12.8.1_windows_network.exe'
+      CUDA_SHA: '779bee8ff557255c1cf5f36e0230f081675b9bb41e44be38839920cd5209bdeb'
+      SOURCE_COMMIT: 'db55e62db9d27eb4e523aa94450e93458a34ffb2'
+    steps:
+      - name: Require a private repository and the default branch
+        env:
+          PRIVATE_REPO: ${{ github.event.repository.private }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if ($env:PRIVATE_REPO -ne 'true' -or $env:GITHUB_REF -cne "refs/heads/$env:DEFAULT_BRANCH") {
+            throw 'Use a private repository and run from its default branch.'
+          }
+          if ($env:MODE -notin 'both','routing-only') { throw 'Invalid patch selection' }
+          $env:ROOT = Join-Path $env:RUNNER_TEMP "s87"
+          "ROOT=$env:ROOT" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Path $env:ROOT -ErrorAction Stop | Out-Null
+          foreach ($t in 'git.exe','python.exe','curl.exe','cmake.exe','ninja.exe') {
+            Get-Command $t -ErrorAction Stop | Select-Object Name,Source
+          }
+          "TEMP=$env:ROOT" >> $env:GITHUB_ENV
